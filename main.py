@@ -142,7 +142,7 @@ def create_license(
 @app.post(
     "/activate",
     tags=["Operación"],
-    summary="2. Activar licencia en dispositivo"
+    summary="2. Activar licencia en dispositivo uso intero"
 )
 def activate(license: str, device_id: str):
     db: Session = SessionLocal()
