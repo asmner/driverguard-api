@@ -81,9 +81,69 @@ def license_to_dict(db: Session, lic: models.License):
 
 
 # =========================================================
-# ACTIVACIÓN
+# OPERACIÓN
 # =========================================================
-@app.post("/activate")
+
+# 1. CREAR LICENCIA
+@app.post(
+    "/licenses",
+    tags=["Operación"],
+    summary="1. Crear licencia"
+)
+def create_license(
+    code: str,
+    company_name: str,
+    max_devices: int,
+    expires_at: Optional[str] = None
+):
+    db: Session = SessionLocal()
+    try:
+        existing = db.query(models.License).filter(models.License.code == code).first()
+        if existing:
+            return {
+                "status": "error",
+                "message": "license already exists"
+            }
+
+        parsed_expiration = parse_expiration(expires_at)
+        if expires_at and not parsed_expiration:
+            return {
+                "status": "error",
+                "message": "Formato de expiración inválido. Usa YYYY-MM-DD o YYYY-MM-DDTHH:MM:SS"
+            }
+
+        lic = models.License(
+            code=code,
+            company_name=company_name,
+            max_devices=max_devices,
+            status="active",
+            expires_at=parsed_expiration,
+            blocked_reason=None
+        )
+
+        db.add(lic)
+        db.commit()
+        db.refresh(lic)
+
+        return {
+            "status": "license_created",
+            "license": lic.code,
+            "company": lic.company_name,
+            "max_devices": lic.max_devices,
+            "license_status": lic.status,
+            "expires_at": lic.expires_at.isoformat() if lic.expires_at else None
+        }
+
+    finally:
+        db.close()
+
+
+# 2. ACTIVAR LICENCIA EN DISPOSITIVO
+@app.post(
+    "/activate",
+    tags=["Operación"],
+    summary="2. Activar licencia en dispositivo"
+)
 def activate(license: str, device_id: str):
     db: Session = SessionLocal()
     try:
@@ -156,62 +216,12 @@ def activate(license: str, device_id: str):
         db.close()
 
 
-# =========================================================
-# CREAR LICENCIA
-# =========================================================
-@app.post("/licenses")
-def create_license(
-    code: str,
-    company_name: str,
-    max_devices: int,
-    expires_at: Optional[str] = None
-):
-    db: Session = SessionLocal()
-    try:
-        existing = db.query(models.License).filter(models.License.code == code).first()
-        if existing:
-            return {
-                "status": "error",
-                "message": "license already exists"
-            }
-
-        parsed_expiration = parse_expiration(expires_at)
-        if expires_at and not parsed_expiration:
-            return {
-                "status": "error",
-                "message": "Formato de expiración inválido. Usa YYYY-MM-DD o YYYY-MM-DDTHH:MM:SS"
-            }
-
-        lic = models.License(
-            code=code,
-            company_name=company_name,
-            max_devices=max_devices,
-            status="active",
-            expires_at=parsed_expiration,
-            blocked_reason=None
-        )
-
-        db.add(lic)
-        db.commit()
-        db.refresh(lic)
-
-        return {
-            "status": "license_created",
-            "license": lic.code,
-            "company": lic.company_name,
-            "max_devices": lic.max_devices,
-            "license_status": lic.status,
-            "expires_at": lic.expires_at.isoformat() if lic.expires_at else None
-        }
-
-    finally:
-        db.close()
-
-
-# =========================================================
-# VER LICENCIA
-# =========================================================
-@app.get("/licenses/{code}")
+# 3. CONSULTAR LICENCIA
+@app.get(
+    "/licenses/{code}",
+    tags=["Operación"],
+    summary="3. Consultar licencia"
+)
 def get_license(code: str):
     db: Session = SessionLocal()
     try:
@@ -229,10 +239,12 @@ def get_license(code: str):
         db.close()
 
 
-# =========================================================
-# LISTAR DISPOSITIVOS DE UNA LICENCIA
-# =========================================================
-@app.get("/licenses/{code}/devices")
+# 4. VER DISPOSITIVOS ASOCIADOS
+@app.get(
+    "/licenses/{code}/devices",
+    tags=["Operación"],
+    summary="4. Ver dispositivos asociados"
+)
 def get_devices(code: str):
     db: Session = SessionLocal()
     try:
@@ -260,10 +272,12 @@ def get_devices(code: str):
         db.close()
 
 
-# =========================================================
-# ELIMINAR DISPOSITIVO
-# =========================================================
-@app.delete("/devices/{device_id}")
+# 5. ELIMINAR DISPOSITIVO / LIBERAR CUPO
+@app.delete(
+    "/devices/{device_id}",
+    tags=["Operación"],
+    summary="5. Eliminar dispositivo y liberar cupo"
+)
 def delete_device(device_id: str):
     db: Session = SessionLocal()
     try:
@@ -290,9 +304,15 @@ def delete_device(device_id: str):
 
 
 # =========================================================
-# CAMBIAR ESTADO DE LICENCIA (bloqueo / desbloqueo)
+# ADMINISTRACIÓN
 # =========================================================
-@app.patch("/licenses/{code}/status")
+
+# 6. CAMBIAR ESTADO DE LICENCIA
+@app.patch(
+    "/licenses/{code}/status",
+    tags=["Administración"],
+    summary="6. Actualizar estado de licencia"
+)
 def update_license_status(code: str, status: str, blocked_reason: Optional[str] = None):
     db: Session = SessionLocal()
     try:
@@ -335,10 +355,12 @@ def update_license_status(code: str, status: str, blocked_reason: Optional[str] 
         db.close()
 
 
-# =========================================================
-# ACTUALIZAR EXPIRACIÓN
-# =========================================================
-@app.patch("/licenses/{code}/expiration")
+# 7. ACTUALIZAR EXPIRACIÓN
+@app.patch(
+    "/licenses/{code}/expiration",
+    tags=["Administración"],
+    summary="7. Actualizar vencimiento de licencia"
+)
 def update_license_expiration(code: str, expires_at: Optional[str] = None):
     db: Session = SessionLocal()
     try:
@@ -381,10 +403,12 @@ def update_license_expiration(code: str, expires_at: Optional[str] = None):
         db.close()
 
 
-# =========================================================
-# RESUMEN ADMINISTRATIVO COMPLETO
-# =========================================================
-@app.get("/admin/licenses/overview")
+# 8. RESUMEN GENERAL ADMINISTRATIVO
+@app.get(
+    "/admin/licenses/overview",
+    tags=["Administración"],
+    summary="8. Vista general de licencias"
+)
 def admin_licenses_overview():
     db: Session = SessionLocal()
     try:
